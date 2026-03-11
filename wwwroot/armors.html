@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Open5e Armor Viewer</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; background: #202430; color: #eef2fb; }
+        .page { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .toolbar, .card, .title-panel {
+            background: #2b3445; border: 1px solid #41506a; border-radius: 10px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.20);
+        }
+        .toolbar { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 16px; margin-bottom: 18px; }
+        select, button {
+            padding: 10px 12px; border-radius: 8px; border: 1px solid #5a6d8f;
+            background: #17202c; color: #e9eef7;
+        }
+        button { cursor: pointer; }
+        .title-panel { padding: 20px; margin-bottom: 18px; background: linear-gradient(135deg, #4c4d6a, #243349); }
+        .title-panel h1 { margin: 0 0 6px 0; font-size: 34px; }
+        .subtitle { color: #d8dbff; font-size: 18px; }
+        .status { color: #b6c3d8; margin-bottom: 12px; }
+        .card { padding: 16px; margin-bottom: 18px; }
+        .card h3 { margin-top: 0; color: #ffd27d; }
+        .label { font-weight: bold; color: #cbd7ea; }
+        .value { margin-top: 4px; margin-bottom: 12px; white-space: pre-wrap; color: #f7f9fc; word-break: break-word; }
+        .hidden { display: none; }
+        @media (max-width: 1100px) { .toolbar { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="toolbar">
+            <select id="armorSelect"></select>
+            <button onclick="loadSelectedArmor()">Load Armor</button>
+        </div>
+
+        <div id="status" class="status">Loading armor...</div>
+
+        <div id="titlePanel" class="title-panel hidden">
+            <h1 id="titleText"></h1>
+            <div id="subtitleText" class="subtitle"></div>
+        </div>
+
+        <div class="card">
+            <h3>Summary</h3>
+            <div id="summaryBox"></div>
+        </div>
+    </div>
+
+    <script>
+        async function init() {
+            try {
+                const response = await fetch("/api/open5e/search?type=armor&limit=500");
+                const items = await response.json();
+                const select = document.getElementById("armorSelect");
+                select.innerHTML = "";
+
+                for (let i = 0; i < items.length; i++) {
+                    const opt = document.createElement("option");
+                    opt.value = items[i].name;
+                    opt.textContent = items[i].name;
+                    select.appendChild(opt);
+                }
+
+                document.getElementById("status").textContent = "Armor loaded.";
+                if (items.length > 0) await loadSelectedArmor();
+            } catch (error) {
+                document.getElementById("status").textContent = "Error loading armor: " + error;
+            }
+        }
+
+        async function loadSelectedArmor() {
+            const name = document.getElementById("armorSelect").value;
+            if (!name) return;
+
+            document.getElementById("status").textContent = "Loading " + name + "...";
+
+            try {
+                const response = await fetch("/api/open5e/armordetails?name=" + encodeURIComponent(name));
+                const data = await response.json();
+                renderArmor(data);
+                document.getElementById("status").textContent = "Loaded " + name + ".";
+            } catch (error) {
+                document.getElementById("status").textContent = "Error loading armor: " + error;
+            }
+        }
+
+        function renderArmor(data) {
+            document.getElementById("titlePanel").classList.remove("hidden");
+            document.getElementById("titleText").textContent = data.title || "";
+            document.getElementById("subtitleText").textContent = data.subtitle || "";
+            renderItems("summaryBox", data.summaryItems);
+        }
+
+        function renderItems(elementId, items) {
+            const host = document.getElementById(elementId);
+            host.innerHTML = "";
+
+            if (!items || items.length === 0) {
+                host.textContent = "No data.";
+                return;
+            }
+
+            for (let i = 0; i < items.length; i++) {
+                if (!items[i].value) continue;
+
+                const label = document.createElement("div");
+                label.className = "label";
+                label.textContent = items[i].label;
+
+                const value = document.createElement("div");
+                value.className = "value";
+                value.textContent = items[i].value;
+
+                host.appendChild(label);
+                host.appendChild(value);
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

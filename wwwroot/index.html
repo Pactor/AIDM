@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Game Login</title>
+<style>
+body {font-family:Arial;background:#1e2430;color:white;text-align:center;margin-top:100px}
+.panel{background:#2d3445;padding:30px;border-radius:8px;width:320px;margin:auto}
+button{margin:6px;padding:10px 20px;width:200px}
+.menu{display:none}
+</style>
+</head>
+<body>
+
+<div id="login" class="panel">
+<h2>Login</h2>
+<input id="user" placeholder="Username"><br><br>
+<input id="pass" type="password" placeholder="Password"><br><br>
+<button onclick="login()">Login</button>
+</div>
+
+<div id="menu" class="panel menu">
+<h2>Main Menu</h2>
+<div id="player"></div>
+<br>
+<button>Start / Continue Game</button><br>
+<button onclick="location.href='/select-race.html'">Create Character</button><br>
+<button>Create Party</button><br>
+<button>Help</button><br>
+<button onclick="logout()">Exit</button>
+</div>
+
+<script>
+
+async function check(){
+let r = await fetch("/api/auth/me");
+if(r.ok){
+let d = await r.json();
+document.getElementById("login").style.display="none";
+document.getElementById("menu").style.display="block";
+document.getElementById("player").innerText="Logged in as "+d.user;
+}
+}
+
+async function login(){
+let r = await fetch("/api/auth/login",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({
+username:document.getElementById("user").value,
+password:document.getElementById("pass").value
+})
+});
+
+if(r.ok) location.reload();
+else alert("Login failed");
+}
+
+async function logout(){
+await fetch("/api/auth/logout",{method:"POST"});
+location.reload();
+}
+
+check();
+
+</script>
+</body>
+</html>

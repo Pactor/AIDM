@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Select Race</title>
+<style>
+body { font-family: Arial, sans-serif; margin: 0; background: #202430; color: #eef2fb; }
+.page { max-width: 1500px; margin: 0 auto; padding: 20px; }
+.title-panel, .card, .image-panel, .bottom-panel { background: #2b3445; border: 1px solid #41506a; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.20); }
+.title-panel { padding: 20px; margin-bottom: 18px; background: linear-gradient(135deg, #3a4f65, #243349); }
+.title-panel h1 { margin: 0 0 6px 0; font-size: 34px; text-align: center; }
+.subtitle { color: #c7d8f7; font-size: 18px; text-align: center; }
+.status { color: #b6c3d8; margin-bottom: 12px; text-align: center; }
+.image-panel { padding: 24px; margin-bottom: 18px; display: grid; grid-template-columns: 90px 1fr 90px; gap: 16px; align-items: center; min-height: 470px; }
+.arrow-wrap { display: flex; align-items: center; justify-content: center; }
+.arrow-btn { width: 70px; height: 70px; border-radius: 999px; border: 1px solid #5a6d8f; background: #17202c; color: #eef2fb; cursor: pointer; font-size: 34px; }
+.image-center { text-align: center; }
+.race-image { width: 100%; max-width: 560px; height: 360px; object-fit: contain; border-radius: 12px; background: #18202c; border: 1px solid #4a5c79; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+.card { padding: 16px; }
+.card h3 { margin-top: 0; color: #ffd27d; }
+.label { font-weight: bold; color: #cbd7ea; }
+.value { margin-top: 4px; margin-bottom: 12px; white-space: pre-wrap; color: #f7f9fc; word-break: break-word; }
+.text-block { white-space: pre-wrap; line-height: 1.55; }
+.kv-row { display: grid; grid-template-columns: 150px 1fr; gap: 10px; margin-bottom: 8px; }
+.bottom-panel { padding: 20px; text-align: center; }
+.action-btn { min-width: 260px; padding: 14px 24px; border-radius: 10px; border: 1px solid #6d8dc0; background: #223b66; color: white; font-size: 18px; cursor: pointer; margin: 0 8px; }
+.action-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+</style>
+</head>
+<body>
+    <div class="page">
+        <div class="title-panel">
+            <h1 id="raceName">Select Race</h1>
+            <div id="raceSubtitle" class="subtitle"></div>
+        </div>
+        <div id="status" class="status">Loading races...</div>
+        <div class="image-panel">
+            <div class="arrow-wrap"><button class="arrow-btn" onclick="prevRace()">&#8592;</button></div>
+            <div class="image-center"><img id="raceImage" class="race-image" src="/images/races/placeholder-race.png" alt="Race Image" /></div>
+            <div class="arrow-wrap"><button class="arrow-btn" onclick="nextRace()">&#8594;</button></div>
+        </div>
+        <div class="grid-2">
+            <div class="card"><h3>Summary</h3><div id="summaryBox"></div></div>
+            <div class="card"><h3>Speed</h3><div id="speedBox"></div></div>
+        </div>
+        <div class="card"><h3>Description</h3><div id="descriptionBox" class="text-block"></div></div>
+        <div class="card"><h3>Traits</h3><div id="traitsBox" class="text-block"></div></div>
+        <div class="card" id="subraceCard" style="display:none;">
+            <h3>Subrace</h3>
+            <select id="subraceSelect" onchange="changeSubrace()"></select>
+            <div id="subraceDescription" class="text-block" style="margin-top:12px;"></div>
+        </div>
+        <div class="bottom-panel">
+            <button id="selectBtn" class="action-btn" onclick="selectRace()">Select This Race</button>
+            <button id="nextBtn" class="action-btn" onclick="goNext()" disabled>Next</button>
+        </div>
+    </div>
+<script>
+let races = [];
+let currentIndex = 0;
+let selectedRaceSlug = "";
+
+async function init() {
+    const raceResponse = await fetch("/api/character/races");
+    if (!raceResponse.ok) {
+        document.getElementById("status").textContent = "You must be logged in.";
+        return;
+    }
+    races = await raceResponse.json();
+    if (!races || races.length === 0) {
+        document.getElementById("status").textContent = "No races found.";
+        return;
+    }
+    const stateResponse = await fetch("/api/character-flow/state");
+    if (stateResponse.ok) {
+        const state = await stateResponse.json();
+        if (state && state.raceSlug) {
+            selectedRaceSlug = state.raceSlug;
+            document.getElementById("nextBtn").disabled = false;
+            const idx = races.findIndex(x => x.slug === state.raceSlug);
+            if (idx >= 0) currentIndex = idx;
+        }
+    }
+    renderRace();
+    syncButtons();
+    document.getElementById("status").textContent = "Choose a race, then press Select This Race.";
+}
+
+function syncButtons() {
+    const race = races[currentIndex];
+    const isSelected = race && selectedRaceSlug === race.slug;
+    document.getElementById("selectBtn").textContent = isSelected ? "Race Selected" : "Select This Race";
+    document.getElementById("nextBtn").disabled = !selectedRaceSlug;
+}
+function prevRace() { currentIndex = (currentIndex - 1 + races.length) % races.length; renderRace(); syncButtons(); }
+function nextRace() { currentIndex = (currentIndex + 1) % races.length; renderRace(); syncButtons(); }
+
+async function selectRace() {
+    const race = races[currentIndex];
+    const response = await fetch("/api/character-flow/select-race", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ raceSlug: race.slug, raceName: race.name })
+    });
+    if (!response.ok) {
+        document.getElementById("status").textContent = "Failed to save race.";
+        return;
+    }
+    selectedRaceSlug = race.slug;
+    document.getElementById("status").textContent = race.name + " selected.";
+    syncButtons();
+}
+function goNext() {
+    if (!selectedRaceSlug) return;
+    location.href = "/select-class.html";
+}
+function renderRace() {
+    const race = races[currentIndex];
+    document.getElementById("raceName").textContent = race.name || "Race";
+    document.getElementById("raceSubtitle").textContent = (currentIndex + 1) + " of " + races.length;
+    const img = document.getElementById("raceImage");
+    img.onerror = function () { img.onerror = null; img.src = "/images/races/placeholder-race.png"; };
+    img.src = race.imageUrl || "/images/races/placeholder-race.png";
+    renderItems("summaryBox", race.summaryItems || []);
+    renderKeyValues("speedBox", race.speedItems || []);
+    document.getElementById("descriptionBox").textContent = race.description || "";
+    document.getElementById("traitsBox").textContent = race.traits || "";
+    renderSubraces(race.subraces || []);
+}
+function renderItems(id, items) {
+    const host = document.getElementById(id); host.innerHTML = "";
+    for (let i = 0; i < items.length; i++) {
+        if (!items[i].value) continue;
+        host.innerHTML += "<div class='label'>" + items[i].label + "</div><div class='value'>" + items[i].value + "</div>";
+    }
+}
+function renderKeyValues(id, items) {
+    const host = document.getElementById(id); host.innerHTML = "";
+    for (let i = 0; i < items.length; i++) {
+        host.innerHTML += "<div class='kv-row'><div class='label'>" + items[i].key + "</div><div class='value'>" + items[i].value + "</div></div>";
+    }
+}
+    function renderSubraces(subraces) {
+        const card = document.getElementById("subraceCard");
+        const select = document.getElementById("subraceSelect");
+        const desc = document.getElementById("subraceDescription");
+
+        select.innerHTML = "";
+
+        if (!subraces || subraces.length === 0) {
+            card.style.display = "none";
+            return;
+        }
+
+        card.style.display = "block";
+
+        for (let i = 0; i < subraces.length; i++) {
+            const option = document.createElement("option");
+            option.value = i;
+            option.textContent = subraces[i].name;
+            select.appendChild(option);
+        }
+
+        desc.textContent = subraces[0].description || "";
+    }
+    function changeSubrace() {
+        const race = races[currentIndex];
+        const index = parseInt(document.getElementById("subraceSelect").value, 10);
+        const subrace = race.subraces[index];
+        document.getElementById("subraceDescription").textContent = subrace.description || "";
+    }
+init();
+</script>
+</body>
+</html>

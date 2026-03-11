@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Open5e Feat Viewer</title>
+<style>
+body {font-family:Arial;background:#1f2230;color:#eef2fb;margin:0}
+.page{max-width:1200px;margin:auto;padding:20px}
+.toolbar,.card{background:#2b3445;border:1px solid #41506a;border-radius:10px;padding:16px;margin-bottom:18px}
+button,select{padding:10px;border-radius:8px;background:#17202c;color:#fff;border:1px solid #5a6d8f}
+h1{margin:0 0 6px 0}
+.subtitle{color:#d0c9ff;margin-bottom:15px}
+.benefit{margin-top:10px;padding:10px;border-top:1px solid #3d4a63}
+.label{font-weight:bold;color:#cbd7ea}
+.value{margin-bottom:10px}
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="toolbar">
+<select id="featSelect"></select>
+<button onclick="loadFeat()">Load Feat</button>
+</div>
+
+<div id="title"></div>
+
+<div class="card">
+<h3>Summary</h3>
+<div id="summary"></div>
+</div>
+
+<div class="card">
+<h3>Benefits</h3>
+<div id="benefits"></div>
+</div>
+
+</div>
+
+<script>
+
+async function init(){
+let r = await fetch("/api/open5e/search?type=feats&limit=500");
+let data = await r.json();
+let sel = document.getElementById("featSelect");
+for(let i=0;i<data.length;i++){
+let o=document.createElement("option");
+o.value=data[i].name;
+o.textContent=data[i].name;
+sel.appendChild(o);
+}
+if(data.length>0) loadFeat();
+}
+
+async function loadFeat(){
+let name=document.getElementById("featSelect").value;
+let r = await fetch("/api/open5e/featdetails?name="+encodeURIComponent(name));
+let d = await r.json();
+
+document.getElementById("title").innerHTML="<h1>"+d.title+"</h1><div class='subtitle'>"+(d.subtitle||"")+"</div>";
+
+let s=document.getElementById("summary");
+s.innerHTML="";
+for(let i=0;i<d.summaryItems.length;i++){
+if(!d.summaryItems[i].value) continue;
+s.innerHTML+="<div class='label'>"+d.summaryItems[i].label+"</div><div class='value'>"+d.summaryItems[i].value+"</div>";
+}
+
+let b=document.getElementById("benefits");
+b.innerHTML="";
+for(let i=0;i<d.benefits.length;i++){
+let div=document.createElement("div");
+div.className="benefit";
+div.textContent=d.benefits[i];
+b.appendChild(div);
+}
+
+}
+
+init();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Select Class</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            background: #202430;
+            color: #eef2fb;
+        }
+
+        .page {
+            max-width: 1500px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .title-panel, .card, .image-panel, .bottom-panel {
+            background: #2b3445;
+            border: 1px solid #41506a;
+            border-radius: 10px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.20);
+        }
+
+        .title-panel {
+            padding: 20px;
+            margin-bottom: 18px;
+            background: linear-gradient(135deg, #5a4a65, #243349);
+        }
+
+            .title-panel h1 {
+                margin: 0 0 6px 0;
+                font-size: 34px;
+                text-align: center;
+            }
+
+        .subtitle {
+            color: #d6c8ff;
+            font-size: 18px;
+            text-align: center;
+        }
+
+        .status {
+            color: #b6c3d8;
+            margin-bottom: 12px;
+            text-align: center;
+        }
+
+        .image-panel {
+            padding: 24px;
+            margin-bottom: 18px;
+            display: grid;
+            grid-template-columns: 90px 1fr 90px;
+            gap: 16px;
+            align-items: center;
+            min-height: 470px;
+        }
+
+        .arrow-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .arrow-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 999px;
+            border: 1px solid #5a6d8f;
+            background: #17202c;
+            color: #eef2fb;
+            cursor: pointer;
+            font-size: 34px;
+        }
+
+        .image-center {
+            text-align: center;
+        }
+
+        .class-image {
+            width: 100%;
+            max-width: 560px;
+            height: 360px;
+            object-fit: contain;
+            border-radius: 12px;
+            background: #18202c;
+            border: 1px solid #4a5c79;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+
+        .card {
+            padding: 16px;
+        }
+
+            .card h3 {
+                margin-top: 0;
+                color: #ffd27d;
+            }
+
+        .label {
+            font-weight: bold;
+            color: #cbd7ea;
+        }
+
+        .value {
+            margin-top: 4px;
+            margin-bottom: 12px;
+            white-space: pre-wrap;
+            color: #f7f9fc;
+            word-break: break-word;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+
+        th, td {
+            border: 1px solid #495a76;
+            padding: 8px;
+            text-align: left;
+        }
+
+        th {
+            background: #202938;
+        }
+
+        .bottom-panel {
+            padding: 20px;
+            text-align: center;
+        }
+
+        .action-btn {
+            min-width: 260px;
+            padding: 14px 24px;
+            border-radius: 10px;
+            border: 1px solid #6d8dc0;
+            background: #223b66;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            margin: 0 8px;
+        }
+
+            .action-btn[disabled] {
+                opacity: 0.45;
+                cursor: not-allowed;
+            }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="title-panel">
+            <h1 id="className">Select Class</h1>
+            <div id="classSubtitle" class="subtitle"></div>
+        </div>
+
+        <div id="status" class="status">Loading classes...</div>
+
+        <div class="image-panel">
+            <div class="arrow-wrap"><button class="arrow-btn" onclick="prevClass()">&#8592;</button></div>
+            <div class="image-center"><img id="classImage" class="class-image" src="/images/classes/placeholder-class.png" alt="Class Image" /></div>
+            <div class="arrow-wrap"><button class="arrow-btn" onclick="nextClass()">&#8594;</button></div>
+        </div>
+
+        <div class="grid-2">
+            <div class="card"><h3>Summary</h3><div id="summaryBox"></div></div>
+            <div class="card"><h3>Overview</h3><div id="overviewBox"></div></div>
+        </div>
+
+        <div class="card"><h3>Level Progression</h3><div id="progressionBox"></div></div>
+
+        <div class="bottom-panel">
+            <button id="selectBtn" class="action-btn" onclick="selectClass()">Select This Class</button>
+            <button id="nextBtn" class="action-btn" onclick="goNext()" disabled>Next</button>
+        </div>
+    </div>
+
+    <script>
+        let classes = [];
+        let currentIndex = 0;
+        let selectedClassSlug = "";
+
+        async function init() {
+            const response = await fetch("/api/character-flow/classes");
+            if (!response.ok) {
+                document.getElementById("status").textContent = "Failed to load classes.";
+                return;
+            }
+
+            classes = await response.json();
+            if (!classes || classes.length === 0) {
+                document.getElementById("status").textContent = "No classes found.";
+                return;
+            }
+
+            const stateResponse = await fetch("/api/character-flow/state");
+            if (stateResponse.ok) {
+                const state = await stateResponse.json();
+                if (state && state.classSlug) {
+                    selectedClassSlug = state.classSlug;
+                    document.getElementById("nextBtn").disabled = false;
+
+                    const idx = classes.findIndex(x => x.slug === state.classSlug);
+                    if (idx >= 0) currentIndex = idx;
+                }
+            }
+
+            renderClass();
+            syncButtons();
+            document.getElementById("status").textContent = "Choose a class, then press Select This Class.";
+        }
+
+        function syncButtons() {
+            const item = classes[currentIndex];
+            const isSelected = item && selectedClassSlug === item.slug;
+            document.getElementById("selectBtn").textContent = isSelected ? "Class Selected" : "Select This Class";
+            document.getElementById("nextBtn").disabled = !selectedClassSlug;
+        }
+
+        function prevClass() {
+            currentIndex = (currentIndex - 1 + classes.length) % classes.length;
+            renderClass();
+            syncButtons();
+        }
+
+        function nextClass() {
+            currentIndex = (currentIndex + 1) % classes.length;
+            renderClass();
+            syncButtons();
+        }
+
+        async function selectClass() {
+            try {
+                const item = classes[currentIndex];
+                const response = await fetch("/api/character-flow/select-class", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        classSlug: item.slug || "",
+                        className: item.name || ""
+                    })
+                });
+
+                const text = await response.text();
+
+                if (!response.ok) {
+                    document.getElementById("status").textContent = "Failed to save class: " + response.status + " " + text;
+                    return;
+                }
+
+                selectedClassSlug = item.slug || "";
+                document.getElementById("status").textContent = item.name + " selected.";
+                syncButtons();
+            } catch (error) {
+                document.getElementById("status").textContent = "Select class error: " + error;
+            }
+        }
+
+        function renderClass() {
+            const item = classes[currentIndex];
+            document.getElementById("className").textContent = item.name || "Class";
+            document.getElementById("classSubtitle").textContent = (currentIndex + 1) + " of " + classes.length;
+
+            const img = document.getElementById("classImage");
+            img.onerror = function () {
+                img.onerror = null;
+                img.src = "/images/classes/placeholder-class.png";
+            };
+            img.src = item.imageUrl || "/images/classes/placeholder-class.png";
+
+            renderItems("summaryBox", item.summaryItems || []);
+            renderSections("overviewBox", item.descriptionSections || []);
+            renderTable("progressionBox", item.levelProgression);
+        }
+
+        function renderItems(id, items) {
+            const host = document.getElementById(id);
+            host.innerHTML = "";
+            for (let i = 0; i < items.length; i++) {
+                if (!items[i].value) continue;
+                host.innerHTML += "<div class='label'>" + items[i].label + "</div><div class='value'>" + items[i].value + "</div>";
+            }
+        }
+
+        function renderSections(id, sections) {
+            const host = document.getElementById(id);
+            host.innerHTML = "";
+            for (let i = 0; i < sections.length; i++) {
+                host.innerHTML += "<div class='label'>" + (sections[i].heading || "Section") + "</div><div class='value'>" + (sections[i].body || "") + "</div>";
+            }
+        }
+
+        function renderTable(id, table) {
+            const host = document.getElementById(id);
+            host.innerHTML = "";
+            if (!table || !table.headers || !table.rows) {
+                host.textContent = "No progression data.";
+                return;
+            }
+
+            let html = "<table><thead><tr>";
+            for (let i = 0; i < table.headers.length; i++) html += "<th>" + table.headers[i] + "</th>";
+            html += "</tr></thead><tbody>";
+
+            for (let r = 0; r < table.rows.length; r++) {
+                html += "<tr>";
+                for (let c = 0; c < table.rows[r].cells.length; c++) html += "<td>" + table.rows[r].cells[c] + "</td>";
+                html += "</tr>";
+            }
+
+            html += "</tbody></table>";
+            host.innerHTML = html;
+        }
+        function goNext() {
+            if (!selectedClassSlug) return;
+            location.href = "/stats.html";
+        }
+        init();
+    </script>
+</body>
+</html>

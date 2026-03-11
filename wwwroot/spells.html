@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Open5e Spell Viewer</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; background: #1b2230; color: #edf2fb; }
+        .page { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        .toolbar, .card, .title-panel {
+            background: #2a3447; border: 1px solid #41506a; border-radius: 10px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.20);
+        }
+        .toolbar { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 16px; margin-bottom: 18px; }
+        select, button {
+            padding: 10px 12px; border-radius: 8px; border: 1px solid #5a6d8f;
+            background: #17202c; color: #e9eef7;
+        }
+        button { cursor: pointer; }
+        .title-panel { padding: 20px; margin-bottom: 18px; background: linear-gradient(135deg, #3c325c, #243349); }
+        .title-panel h1 { margin: 0 0 6px 0; font-size: 34px; }
+        .subtitle { color: #d0c3ff; font-size: 18px; }
+        .status { color: #b6c3d8; margin-bottom: 12px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 18px; }
+        .card { padding: 16px; margin-bottom: 18px; }
+        .card h3 { margin-top: 0; color: #ffd27d; }
+        .label { font-weight: bold; color: #cbd7ea; }
+        .value { margin-top: 4px; margin-bottom: 12px; white-space: pre-wrap; color: #f7f9fc; }
+        .text-block { white-space: pre-wrap; line-height: 1.55; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { border: 1px solid #495a76; padding: 8px; text-align: left; }
+        th { background: #202938; }
+        .table-wrap { overflow-x: auto; }
+        .hidden { display: none; }
+        @media (max-width: 1100px) { .grid-3, .toolbar { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="toolbar">
+            <select id="spellSelect"></select>
+            <button onclick="loadSelectedSpell()">Load Spell</button>
+        </div>
+
+        <div id="status" class="status">Loading spells...</div>
+
+        <div id="titlePanel" class="title-panel hidden">
+            <h1 id="titleText"></h1>
+            <div id="subtitleText" class="subtitle"></div>
+        </div>
+
+        <div class="grid-3">
+            <div class="card"><h3>Summary</h3><div id="summaryBox"></div></div>
+            <div class="card"><h3>Components</h3><div id="componentsBox"></div></div>
+            <div class="card"><h3>Mechanics</h3><div id="mechanicsBox"></div></div>
+        </div>
+
+        <div class="card">
+            <h3>Description</h3>
+            <div id="descriptionBox" class="text-block"></div>
+        </div>
+
+        <div class="card">
+            <h3>Higher Level</h3>
+            <div id="higherLevelBox" class="text-block"></div>
+        </div>
+
+        <div class="card">
+            <h3>Classes</h3>
+            <div id="classesBox" class="text-block"></div>
+        </div>
+
+        <div class="card">
+            <h3>Scaling / Casting Options</h3>
+            <div id="optionsBox" class="table-wrap"></div>
+        </div>
+    </div>
+
+    <script>
+        async function init() {
+            try {
+                const response = await fetch("/api/open5e/search?type=spells&limit=500");
+                const spells = await response.json();
+                const select = document.getElementById("spellSelect");
+                select.innerHTML = "";
+
+                for (let i = 0; i < spells.length; i++) {
+                    const opt = document.createElement("option");
+                    opt.value = spells[i].name;
+                    opt.textContent = spells[i].name;
+                    select.appendChild(opt);
+                }
+
+                document.getElementById("status").textContent = "Spells loaded.";
+                if (spells.length > 0) await loadSelectedSpell();
+            } catch (error) {
+                document.getElementById("status").textContent = "Error loading spells: " + error;
+            }
+        }
+
+        async function loadSelectedSpell() {
+            const name = document.getElementById("spellSelect").value;
+            if (!name) return;
+
+            document.getElementById("status").textContent = "Loading " + name + "...";
+
+            try {
+                const response = await fetch("/api/open5e/spelldetails?name=" + encodeURIComponent(name));
+                const data = await response.json();
+                renderSpell(data);
+                document.getElementById("status").textContent = "Loaded " + name + ".";
+            } catch (error) {
+                document.getElementById("status").textContent = "Error loading spell: " + error;
+            }
+        }
+
+        function renderSpell(data) {
+            document.getElementById("titlePanel").classList.remove("hidden");
+            document.getElementById("titleText").textContent = data.title || "";
+            document.getElementById("subtitleText").textContent = data.subtitle || "";
+
+            renderItems("summaryBox", data.summaryItems);
+            renderItems("componentsBox", data.componentItems);
+            renderItems("mechanicsBox", data.mechanicsItems);
+
+            document.getElementById("descriptionBox").textContent = data.description || "";
+            document.getElementById("higherLevelBox").textContent = data.higherLevelText || "";
+            document.getElementById("classesBox").textContent = data.classNames && data.classNames.length > 0 ? data.classNames.join(", ") : "No class list provided.";
+
+            renderOptions("optionsBox", data.castingOptions || []);
+        }
+
+        function renderItems(elementId, items) {
+            const host = document.getElementById(elementId);
+            host.innerHTML = "";
+
+            if (!items || items.length === 0) {
+                host.textContent = "No data.";
+                return;
+            }
+
+            for (let i = 0; i < items.length; i++) {
+                if (!items[i].value) continue;
+                const label = document.createElement("div");
+                label.className = "label";
+                label.textContent = items[i].label;
+
+                const value = document.createElement("div");
+                value.className = "value";
+                value.textContent = items[i].value;
+
+                host.appendChild(label);
+                host.appendChild(value);
+            }
+        }
+
+        function renderOptions(elementId, options) {
+            const host = document.getElementById(elementId);
+            host.innerHTML = "";
+
+            if (!options || options.length === 0) {
+                host.textContent = "No casting options.";
+                return;
+            }
+
+            const table = document.createElement("table");
+            const thead = document.createElement("thead");
+            const hr = document.createElement("tr");
+            ["Type", "Damage Roll", "Target Count", "Duration", "Range", "Concentration", "Shape Size", "Description"].forEach(function(h) {
+                const th = document.createElement("th");
+                th.textContent = h;
+                hr.appendChild(th);
+            });
+            thead.appendChild(hr);
+            table.appendChild(thead);
+
+            const tbody = document.createElement("tbody");
+            for (let i = 0; i < options.length; i++) {
+                const tr = document.createElement("tr");
+                addCell(tr, options[i].type);
+                addCell(tr, options[i].damageRoll);
+                addCell(tr, options[i].targetCount);
+                addCell(tr, options[i].duration);
+                addCell(tr, options[i].range);
+                addCell(tr, options[i].concentration === null || options[i].concentration === undefined ? "" : (options[i].concentration ? "Yes" : "No"));
+                addCell(tr, options[i].shapeSize);
+                addCell(tr, options[i].description);
+                tbody.appendChild(tr);
+            }
+
+            table.appendChild(tbody);
+            host.appendChild(table);
+        }
+
+        function addCell(tr, value) {
+            const td = document.createElement("td");
+            td.textContent = value === null || value === undefined ? "" : value;
+            tr.appendChild(td);
+        }
+
+        init();
+    </script>
+</body>
+</html>

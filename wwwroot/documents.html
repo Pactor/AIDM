@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Open5e Document Viewer</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; background: #202430; color: #eef2fb; }
+        .page { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        .toolbar, .card, .title-panel {
+            background: #2b3445; border: 1px solid #41506a; border-radius: 10px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.20);
+        }
+        .toolbar { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 16px; margin-bottom: 18px; }
+        select, button {
+            padding: 10px 12px; border-radius: 8px; border: 1px solid #5a6d8f;
+            background: #17202c; color: #e9eef7;
+        }
+        button { cursor: pointer; }
+        .title-panel { padding: 20px; margin-bottom: 18px; background: linear-gradient(135deg, #32465c, #243349); }
+        .title-panel h1 { margin: 0 0 6px 0; font-size: 34px; }
+        .subtitle { color: #c7d8f7; font-size: 18px; }
+        .status { color: #b6c3d8; margin-bottom: 12px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 18px; }
+        .card { padding: 16px; margin-bottom: 18px; }
+        .card h3 { margin-top: 0; color: #ffd27d; }
+        .label { font-weight: bold; color: #cbd7ea; }
+        .value { margin-top: 4px; margin-bottom: 12px; white-space: pre-wrap; color: #f7f9fc; word-break: break-word; }
+        .license { border-top: 1px solid #43506a; padding-top: 12px; margin-top: 12px; }
+        .license:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+        .hidden { display: none; }
+        @media (max-width: 1100px) { .grid-3, .toolbar { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="toolbar">
+            <select id="documentSelect"></select>
+            <button onclick="loadSelectedDocument()">Load Document</button>
+        </div>
+
+        <div id="status" class="status">Loading documents...</div>
+
+        <div id="titlePanel" class="title-panel hidden">
+            <h1 id="titleText"></h1>
+            <div id="subtitleText" class="subtitle"></div>
+        </div>
+
+        <div class="grid-3">
+            <div class="card"><h3>Summary</h3><div id="summaryBox"></div></div>
+            <div class="card"><h3>Publisher</h3><div id="publisherBox"></div></div>
+            <div class="card"><h3>Game System</h3><div id="systemBox"></div></div>
+        </div>
+
+        <div class="card">
+            <h3>Licenses</h3>
+            <div id="licensesBox"></div>
+        </div>
+    </div>
+
+    <script>
+        async function init() {
+            try {
+                const response = await fetch("/api/open5e/search?type=documents&limit=500");
+                const docs = await response.json();
+                const select = document.getElementById("documentSelect");
+                select.innerHTML = "";
+
+                for (let i = 0; i < docs.length; i++) {
+                    const opt = document.createElement("option");
+                    opt.value = docs[i].name;
+                    opt.textContent = docs[i].name;
+                    select.appendChild(opt);
+                }
+
+                document.getElementById("status").textContent = "Documents loaded.";
+                if (docs.length > 0) await loadSelectedDocument();
+            } catch (error) {
+                document.getElementById("status").textContent = "Error loading documents: " + error;
+            }
+        }
+
+        async function loadSelectedDocument() {
+            const name = document.getElementById("documentSelect").value;
+            if (!name) return;
+
+            document.getElementById("status").textContent = "Loading " + name + "...";
+
+            try {
+                const response = await fetch("/api/open5e/documentdetails?name=" + encodeURIComponent(name));
+                const data = await response.json();
+                renderDocument(data);
+                document.getElementById("status").textContent = "Loaded " + name + ".";
+            } catch (error) {
+                document.getElementById("status").textContent = "Error loading document: " + error;
+            }
+        }
+
+        function renderDocument(data) {
+            document.getElementById("titlePanel").classList.remove("hidden");
+            document.getElementById("titleText").textContent = data.title || "";
+            document.getElementById("subtitleText").textContent = data.subtitle || "";
+
+            renderItems("summaryBox", data.summaryItems);
+            renderItems("publisherBox", data.publisherItems);
+            renderItems("systemBox", data.systemItems);
+            renderLicenses("licensesBox", data.licenses || []);
+        }
+
+        function renderItems(elementId, items) {
+            const host = document.getElementById(elementId);
+            host.innerHTML = "";
+
+            if (!items || items.length === 0) {
+                host.textContent = "No data.";
+                return;
+            }
+
+            for (let i = 0; i < items.length; i++) {
+                if (!items[i].value) continue;
+
+                const label = document.createElement("div");
+                label.className = "label";
+                label.textContent = items[i].label;
+
+                const value = document.createElement("div");
+                value.className = "value";
+                value.textContent = items[i].value;
+
+                host.appendChild(label);
+                host.appendChild(value);
+            }
+        }
+
+        function renderLicenses(elementId, items) {
+            const host = document.getElementById(elementId);
+            host.innerHTML = "";
+
+            if (!items || items.length === 0) {
+                host.textContent = "No licenses.";
+                return;
+            }
+
+            for (let i = 0; i < items.length; i++) {
+                const box = document.createElement("div");
+                box.className = "license";
+
+                const name = document.createElement("div");
+                name.className = "label";
+                name.textContent = items[i].name || "License";
+
+                const key = document.createElement("div");
+                key.className = "value";
+                key.textContent = items[i].key || "";
+
+                const url = document.createElement("div");
+                url.className = "value";
+                url.textContent = items[i].url || "";
+
+                box.appendChild(name);
+                box.appendChild(key);
+                box.appendChild(url);
+                host.appendChild(box);
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Spell Info</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; background: #202430; color: #eef2fb; }
+        .page { max-width: 1500px; margin: 0 auto; padding: 20px; }
+        .panel, .card {
+            background: #2b3445; border: 1px solid #41506a; border-radius: 10px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.20);
+        }
+        .panel { padding: 18px; margin-bottom: 18px; background: linear-gradient(135deg, #3d4f66, #243349); }
+        .panel h1 { margin: 0 0 6px 0; }
+        .filters { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 12px; margin-top: 14px; }
+        select, button {
+            padding: 10px 12px; border-radius: 8px; border: 1px solid #5a6d8f;
+            background: #17202c; color: #eef2fb;
+        }
+        .grid { display: grid; grid-template-columns: 420px 1fr; gap: 18px; }
+        .card { padding: 16px; }
+        .card h3 { margin-top: 0; color: #ffd27d; }
+        .spell-list { max-height: 760px; overflow-y: auto; }
+        .spell-item {
+            padding: 10px; border: 1px solid #44526b; border-radius: 8px; margin-bottom: 10px;
+            cursor: pointer; background: #1f2633;
+        }
+        .spell-item:hover { background: #263145; }
+        .spell-title { font-weight: bold; }
+        .muted { color: #b8c5d8; font-size: 13px; margin-top: 4px; }
+        .label { font-weight: bold; color: #cbd7ea; }
+        .value { margin-top: 4px; margin-bottom: 12px; white-space: pre-wrap; color: #f7f9fc; }
+        .status { color: #b6c3d8; margin-top: 6px; }
+        @media (max-width: 1100px) {
+            .filters { grid-template-columns: 1fr; }
+            .grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<div class="page">
+    <div class="panel">
+        <h1>Spell Browser</h1>
+        <div class="status" id="statusText">Loading spell index...</div>
+        <div class="filters">
+            <select id="classFilter"></select>
+            <select id="levelFilter"></select>
+            <select id="schoolFilter"></select>
+            <select id="targetFilter"></select>
+            <button onclick="loadSpells()">Search</button>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Spells</h3>
+            <div id="spellList" class="spell-list"></div>
+        </div>
+
+        <div class="card">
+            <h3>Spell Details</h3>
+            <div id="spellDetails">Select a spell.</div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentSpells = [];
+
+async function init() {
+    const statusResponse = await fetch("/api/spells/status");
+    const status = await statusResponse.json();
+
+    fillSelect("classFilter", [""].concat(status.classes || []), "All Classes");
+    fillSelect("schoolFilter", [""].concat(status.schools || []), "All Schools");
+    fillSelect("targetFilter", [""].concat(status.targetTypes || []), "All Targets");
+
+    const levels = [""];
+    for (let i = 0; i <= 9; i++) levels.push(i.toString());
+    fillSelect("levelFilter", levels, "All Levels");
+
+    document.getElementById("statusText").textContent = "Loaded " + status.spellCount + " spells.";
+    await loadSpells();
+}
+
+function fillSelect(id, values, emptyLabel) {
+    const select = document.getElementById(id);
+    select.innerHTML = "";
+
+    for (let i = 0; i < values.length; i++) {
+        const opt = document.createElement("option");
+        opt.value = values[i];
+        opt.textContent = values[i] === "" ? emptyLabel : values[i];
+        select.appendChild(opt);
+    }
+}
+
+async function loadSpells() {
+    const className = document.getElementById("classFilter").value;
+    const level = document.getElementById("levelFilter").value;
+    const school = document.getElementById("schoolFilter").value;
+    const targetType = document.getElementById("targetFilter").value;
+
+    let url = "/api/spells/search?className=" + encodeURIComponent(className)
+        + "&school=" + encodeURIComponent(school)
+        + "&targetType=" + encodeURIComponent(targetType);
+
+    if (level !== "") url += "&level=" + encodeURIComponent(level);
+
+    const response = await fetch(url);
+    currentSpells = await response.json();
+
+    const host = document.getElementById("spellList");
+    host.innerHTML = "";
+
+    if (!currentSpells || currentSpells.length === 0) {
+        host.textContent = "No spells found.";
+        document.getElementById("spellDetails").textContent = "No spell selected.";
+        return;
+    }
+
+    for (let i = 0; i < currentSpells.length; i++) {
+        const item = currentSpells[i];
+        const div = document.createElement("div");
+        div.className = "spell-item";
+        div.onclick = function() { loadSpellDetails(item.slug); };
+
+        const levelText = item.level === 0 ? "Cantrip" : "Level " + item.level;
+        div.innerHTML =
+            "<div class='spell-title'>" + item.name + "</div>" +
+            "<div class='muted'>" + levelText + " • " + (item.school || "") + "</div>" +
+            "<div class='muted'>Cast: " + (item.castingTime || "") + " | Range: " + (item.rangeText || "") + "</div>";
+
+        host.appendChild(div);
+    }
+
+    await loadSpellDetails(currentSpells[0].slug);
+}
+
+async function loadSpellDetails(slug) {
+    const response = await fetch("/api/spells/details?slug=" + encodeURIComponent(slug));
+    const spell = await response.json();
+
+    const levelText = spell.level === 0 ? "Cantrip" : "Level " + spell.level;
+    const classesText = (spell.classes || []).join(", ");
+    const damageTypesText = (spell.damageTypes || []).join(", ");
+
+    document.getElementById("spellDetails").innerHTML =
+        renderField("Name", spell.name) +
+        renderField("Level", levelText) +
+        renderField("School", spell.school) +
+        renderField("Casting Time", spell.castingTime) +
+        renderField("Range", spell.rangeText) +
+        renderField("Duration", spell.duration) +
+        renderField("Ritual", spell.ritual ? "Yes" : "No") +
+        renderField("Concentration", spell.concentration ? "Yes" : "No") +
+        renderField("Classes", classesText) +
+        renderField("Verbal", spell.verbal ? "Yes" : "No") +
+        renderField("Somatic", spell.somatic ? "Yes" : "No") +
+        renderField("Material", spell.material ? "Yes" : "No") +
+        renderField("Material Consumed", spell.materialConsumed ? "Yes" : "No") +
+        renderField("Material Specified", spell.materialSpecified) +
+        renderField("Target Type", spell.targetType) +
+        renderField("Target Count", spell.targetCount != null ? spell.targetCount.toString() : "") +
+        renderField("Attack Roll", spell.attackRoll ? "Yes" : "No") +
+        renderField("Saving Throw", spell.savingThrowAbility) +
+        renderField("Damage Roll", spell.damageRoll) +
+        renderField("Damage Types", damageTypesText) +
+        renderField("Description", spell.description) +
+        renderField("Higher Level", spell.higherLevel);
+}
+
+function renderField(label, value) {
+    if (!value) return "";
+    return "<div class='label'>" + label + "</div><div class='value'>" + value + "</div>";
+}
+
+init();
+</script>
+</body>
+</html>

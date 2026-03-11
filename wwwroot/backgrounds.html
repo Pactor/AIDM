@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Open5e Background Viewer</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; background: #1f2430; color: #eef2fb; }
+        .page { max-width: 1450px; margin: 0 auto; padding: 20px; }
+        .toolbar, .card, .title-panel {
+            background: #2b3445; border: 1px solid #41506a; border-radius: 10px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.20);
+        }
+        .toolbar { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 16px; margin-bottom: 18px; }
+        select, button {
+            padding: 10px 12px; border-radius: 8px; border: 1px solid #5a6d8f;
+            background: #17202c; color: #e9eef7;
+        }
+        button { cursor: pointer; }
+        .title-panel { padding: 20px; margin-bottom: 18px; background: linear-gradient(135deg, #36524c, #243349); }
+        .title-panel h1 { margin: 0 0 6px 0; font-size: 34px; }
+        .subtitle { color: #c7f0db; font-size: 18px; }
+        .status { color: #b6c3d8; margin-bottom: 12px; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+        .card { padding: 16px; margin-bottom: 18px; }
+        .card h3 { margin-top: 0; color: #ffd27d; }
+        .label { font-weight: bold; color: #cbd7ea; }
+        .value { margin-top: 4px; margin-bottom: 12px; white-space: pre-wrap; color: #f7f9fc; word-break: break-word; }
+        .benefit { border-top: 1px solid #43506a; padding-top: 12px; margin-top: 12px; }
+        .benefit:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+        .benefit-title { font-size: 20px; font-weight: bold; color: #dce7f7; margin-bottom: 8px; }
+        .benefit-type { color: #9ecdb8; margin-bottom: 10px; }
+        .section { margin-bottom: 12px; }
+        .section-title { font-weight: bold; margin-bottom: 6px; color: #dce7f7; }
+        .section-body { white-space: pre-wrap; line-height: 1.5; }
+        .bullet-list { margin-top: 8px; padding-left: 20px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+        th, td { border: 1px solid #495a76; padding: 8px; text-align: left; }
+        th { background: #202938; }
+        .table-wrap { overflow-x: auto; }
+        .hidden { display: none; }
+        @media (max-width: 1100px) { .grid-2, .toolbar { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="toolbar">
+            <select id="backgroundSelect"></select>
+            <button onclick="loadSelectedBackground()">Load Background</button>
+        </div>
+
+        <div id="status" class="status">Loading backgrounds...</div>
+
+        <div id="titlePanel" class="title-panel hidden">
+            <h1 id="titleText"></h1>
+            <div id="subtitleText" class="subtitle"></div>
+        </div>
+
+        <div class="grid-2">
+            <div class="card"><h3>Summary</h3><div id="summaryBox"></div></div>
+            <div class="card"><h3>Benefits</h3><div id="benefitsIndexBox"></div></div>
+        </div>
+
+        <div class="card">
+            <h3>Benefit Details</h3>
+            <div id="benefitsBox"></div>
+        </div>
+    </div>
+
+    <script>
+        async function init() {
+            try {
+                const response = await fetch("/api/open5e/search?type=backgrounds&limit=500");
+                const items = await response.json();
+                const select = document.getElementById("backgroundSelect");
+                select.innerHTML = "";
+
+                for (let i = 0; i < items.length; i++) {
+                    const opt = document.createElement("option");
+                    opt.value = items[i].name;
+                    opt.textContent = items[i].name;
+                    select.appendChild(opt);
+                }
+
+                document.getElementById("status").textContent = "Backgrounds loaded.";
+                if (items.length > 0) await loadSelectedBackground();
+            } catch (error) {
+                document.getElementById("status").textContent = "Error loading backgrounds: " + error;
+            }
+        }
+
+        async function loadSelectedBackground() {
+            const name = document.getElementById("backgroundSelect").value;
+            if (!name) return;
+
+            document.getElementById("status").textContent = "Loading " + name + "...";
+
+            try {
+                const response = await fetch("/api/open5e/backgrounddetails?name=" + encodeURIComponent(name));
+                const data = await response.json();
+                renderBackground(data);
+                document.getElementById("status").textContent = "Loaded " + name + ".";
+            } catch (error) {
+                document.getElementById("status").textContent = "Error loading background: " + error;
+            }
+        }
+
+        function renderBackground(data) {
+            document.getElementById("titlePanel").classList.remove("hidden");
+            document.getElementById("titleText").textContent = data.title || "";
+            document.getElementById("subtitleText").textContent = data.subtitle || "";
+
+            renderItems("summaryBox", data.summaryItems);
+            renderBenefitIndex("benefitsIndexBox", data.benefits || []);
+            renderBenefits("benefitsBox", data.benefits || []);
+        }
+
+        function renderItems(elementId, items) {
+            const host = document.getElementById(elementId);
+            host.innerHTML = "";
+
+            if (!items || items.length === 0) {
+                host.textContent = "No data.";
+                return;
+            }
+
+            for (let i = 0; i < items.length; i++) {
+                if (!items[i].value) continue;
+                const label = document.createElement("div");
+                label.className = "label";
+                label.textContent = items[i].label;
+
+                const value = document.createElement("div");
+                value.className = "value";
+                value.textContent = items[i].value;
+
+                host.appendChild(label);
+                host.appendChild(value);
+            }
+        }
+
+        function renderBenefitIndex(elementId, benefits) {
+            const host = document.getElementById(elementId);
+            host.innerHTML = "";
+
+            if (!benefits || benefits.length === 0) {
+                host.textContent = "No benefits.";
+                return;
+            }
+
+            for (let i = 0; i < benefits.length; i++) {
+                const line = document.createElement("div");
+                line.className = "value";
+                line.textContent = benefits[i].name + (benefits[i].type ? " (" + benefits[i].type + ")" : "");
+                host.appendChild(line);
+            }
+        }
+
+        function renderBenefits(elementId, benefits) {
+            const host = document.getElementById(elementId);
+            host.innerHTML = "";
+
+            if (!benefits || benefits.length === 0) {
+                host.textContent = "No benefits.";
+                return;
+            }
+
+            for (let i = 0; i < benefits.length; i++) {
+                const benefit = document.createElement("div");
+                benefit.className = "benefit";
+
+                const title = document.createElement("div");
+                title.className = "benefit-title";
+                title.textContent = benefits[i].name || "Benefit";
+
+                const type = document.createElement("div");
+                type.className = "benefit-type";
+                type.textContent = benefits[i].type || "";
+
+                benefit.appendChild(title);
+                benefit.appendChild(type);
+
+                if (benefits[i].sections) {
+                    for (let j = 0; j < benefits[i].sections.length; j++) {
+                        const sec = benefits[i].sections[j];
+                        const box = document.createElement("div");
+                        box.className = "section";
+
+                        const secTitle = document.createElement("div");
+                        secTitle.className = "section-title";
+                        secTitle.textContent = sec.heading || "Section";
+
+                        const secBody = document.createElement("div");
+                        secBody.className = "section-body";
+                        secBody.textContent = sec.body || "";
+
+                        box.appendChild(secTitle);
+                        box.appendChild(secBody);
+
+                        if (sec.bulletPoints && sec.bulletPoints.length > 0) {
+                            const ul = document.createElement("ul");
+                            ul.className = "bullet-list";
+                            for (let k = 0; k < sec.bulletPoints.length; k++) {
+                                const li = document.createElement("li");
+                                li.textContent = sec.bulletPoints[k];
+                                ul.appendChild(li);
+                            }
+                            box.appendChild(ul);
+                        }
+
+                        benefit.appendChild(box);
+                    }
+                }
+
+                if (benefits[i].tables) {
+                    for (let j = 0; j < benefits[i].tables.length; j++) {
+                        const tableBlock = document.createElement("div");
+                        tableBlock.className = "table-wrap";
+
+                        const tableTitle = document.createElement("div");
+                        tableTitle.className = "section-title";
+                        tableTitle.textContent = benefits[i].tables[j].title || "Table";
+                        tableBlock.appendChild(tableTitle);
+
+                        const table = document.createElement("table");
+                        const thead = document.createElement("thead");
+                        const hr = document.createElement("tr");
+
+                        for (let h = 0; h < benefits[i].tables[j].headers.length; h++) {
+                            const th = document.createElement("th");
+                            th.textContent = benefits[i].tables[j].headers[h];
+                            hr.appendChild(th);
+                        }
+
+                        thead.appendChild(hr);
+                        table.appendChild(thead);
+
+                        const tbody = document.createElement("tbody");
+                        for (let r = 0; r < benefits[i].tables[j].rows.length; r++) {
+                            const tr = document.createElement("tr");
+                            for (let c = 0; c < benefits[i].tables[j].rows[r].cells.length; c++) {
+                                const td = document.createElement("td");
+                                td.textContent = benefits[i].tables[j].rows[r].cells[c];
+                                tr.appendChild(td);
+                            }
+                            tbody.appendChild(tr);
+                        }
+
+                        table.appendChild(tbody);
+                        tableBlock.appendChild(table);
+                        benefit.appendChild(tableBlock);
+                    }
+                }
+
+                host.appendChild(benefit);
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
